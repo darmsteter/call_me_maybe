@@ -1,2 +1,4 @@
 test.py
 .venv
+.idea/
+uv.lock
