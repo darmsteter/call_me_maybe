@@ -1,0 +1,21 @@
+[project]
+name = "call_me_maybe"
+version = "0.1.0"
+description = ""
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "flake8",
+    "llm-sdk",
+    "mypy",
+    "pydantic"
+]
+
+[tool.uv.workspace]
+
+members = [
+    "llm_sdk",
+]
+
+[tool.uv.sources]
+llm-sdk = { workspace = true, editable = true }
