@@ -1,6 +1,7 @@
 from .data_parser import read_functions_file, read_tests_file
 from .errors import FunctionsParserError, FileError, RunningError
 from .enums import Flags, DefaultFiles
+from .build_prompt import test_functions
 
 import sys
 
@@ -31,6 +32,7 @@ def main():
         parse_arguments(files)
         functions = read_functions_file(files[Flags.FUNCTIONS_DEFINITION])
         tests = read_tests_file(files[Flags.INPUT])
+        test_functions(functions, tests)
     except FunctionsParserError as e:
         print(e)
     except FileError as e:

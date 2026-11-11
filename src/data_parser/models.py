@@ -8,6 +8,7 @@ class Parameter(BaseModel):
     type: Types = Field(...)
 
 class Function(BaseModel):
+    # добавить проверку после измненеия модели
     name: str = Field(...)
     description: str = Field(...)
     parameters: list[Parameter] = []
