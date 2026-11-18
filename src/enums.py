@@ -15,6 +15,7 @@ class Types(StrEnum):
     STRING = "string"
     BOOLEAN = "boolean"
     INTEGER = "integer"
+    NONE = "none"
 
 class Fields(StrEnum):
     NAME = "name"

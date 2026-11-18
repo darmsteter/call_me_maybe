@@ -1,4 +1,4 @@
-from llm_sdk import llm_sdk
+from llm_sdk import Small_LLM_Model
 import time
 from json import loads
 
@@ -69,14 +69,17 @@ def generate(model, input_ids, max_new_tokens):
 
 def test_functions(functions, tests):
     fun_message = build_functions_message(functions)
+    model = Small_LLM_Model(model_name="Qwen/Qwen3-0.6B")
     start = time.time()
-    model = llm_sdk.Small_LLM_Model(model_name="Qwen/Qwen3-0.6B")
     for test in tests:
+        start_each = time.time()
         prompt = build_prompt(fun_message, test)
         input_ids = model.encode(prompt)[0].tolist()
         result = generate(model, input_ids, 50)
         data = loads(result)
         print(test, result)
         print("\n\n")
+        end_each = time.time()
+        print(f"finish {end_each - start_each} seconds")
     end = time.time()
     print(f"Execution time: {end - start:.4f} seconds")
