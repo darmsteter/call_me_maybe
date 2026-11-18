@@ -3,3 +3,4 @@ test.py
 .idea/
 uv.lock
 todo.md
+**/__pycache__
