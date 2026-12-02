@@ -4,3 +4,4 @@ test.py
 uv.lock
 todo.md
 **/__pycache__
+/tests
