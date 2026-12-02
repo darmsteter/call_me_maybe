@@ -8,8 +8,13 @@ dependencies = [
     "flake8",
     "llm-sdk",
     "mypy",
-    "pydantic"
+    "pydantic",
+    "pytest"
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
 
 [tool.uv.workspace]
 
