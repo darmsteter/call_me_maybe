@@ -23,6 +23,10 @@ class Function(BaseModel):
                 f"Invalid function name: {self.name}. "
                 "Should be alphanumeric or underscore and can't start with numbers."
             )
+        if len(self.parameters) == 0:
+            raise FunctionsParserError(
+                "Function should have at least one parameter. "
+            )
         return self
 
 

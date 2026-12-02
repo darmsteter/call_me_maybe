@@ -3,8 +3,8 @@ class FunctionsParserError(Exception):
         self.message = message
         super().__init__(self.message)
 
-class TestsParserError(Exception):
-    def __init__(self, message: str = "Unknown function parser error"):
+class RequestParserError(Exception):
+    def __init__(self, message: str = "Unknown request parser error"):
         self.message = message
 
 class FileError(Exception):

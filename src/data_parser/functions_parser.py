@@ -29,8 +29,13 @@ def _parse_function(data: dict) -> Function:
 
 def _transform_dict_to_model(jsons: list) -> list[Function]:
     functions = []
+    names = set()
     for item in jsons:
         function = _parse_function(item)
+        if function.name in names:
+            raise FunctionsParserError(
+                f"Duplicate function name: '{function.name}'")
+        names.add(function.name)
         functions.append(function)
     return functions
 

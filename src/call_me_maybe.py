@@ -1,7 +1,9 @@
-from .data_parser import read_functions_file, read_tests_file
+from llm_sdk import Small_LLM_Model
+
+from .data_parser import read_functions_file, read_requests_file
 from .errors import FunctionsParserError, FileError, RunningError
 from .enums import Flags, DefaultFiles
-from .build_prompt import test_functions
+from .build_prompt import process_requests
 
 import sys
 
@@ -30,9 +32,13 @@ def main():
             Flags.OUTPUT: DefaultFiles.OUTPUT
         }
         parse_arguments(files)
+
         functions = read_functions_file(files[Flags.FUNCTIONS_DEFINITION])
-        tests = read_tests_file(files[Flags.INPUT])
-        test_functions(functions, tests)
+        tests = read_requests_file(files[Flags.INPUT])
+
+        model = Small_LLM_Model(model_name="Qwen/Qwen3-0.6B")
+
+        process_requests(model, functions, tests)
     except FunctionsParserError as e:
         print(e)
     except FileError as e:
