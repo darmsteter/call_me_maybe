@@ -1,4 +1,5 @@
 from enum import Enum, auto
+import copy
 import json
 import re
 
@@ -109,8 +110,6 @@ class JSONParser:
         if char == '"':
             if not self.buffer:
                 return False
-            # A closing quote picks the function whose name equals the buffer,
-            # even if it is a prefix of another name (fn_add vs fn_add_numbers).
             for fun in self.function_definitions:
                 if fun.name == self.buffer:
                     self._select_function(fun)
@@ -295,6 +294,44 @@ class JSONParser:
         return self.state == StateJSON.IN_STRING and self.key_or_value in (
             StringContext.KEY_PARAM, StringContext.VALUE_PARAM)
 
+    def clone(self) -> "JSONParser":
+        twin = copy.copy(self)
+        twin.stack = list(self.stack)
+        twin.appeared_keys = set(self.appeared_keys)
+        twin.valid_parameter_keys = dict(self.valid_parameter_keys)
+        twin.remaining_parameter_keys = list(self.remaining_parameter_keys)
+        twin.parameters = dict(self.parameters)
+        return twin
+
+    def forced_text(self) -> str | None:
+        """Text that is the only valid continuation, or None if the model
+        has to choose. Lets the decoder skip a model call.
+        """
+        if self.state == StateJSON.START:
+            return '{"'
+        if self.state != StateJSON.IN_STRING:
+            return None
+        if self.key_or_value == StringContext.KEY:
+            next_keys = self._get_key_candidates("")
+            return next_keys[0][0] if next_keys else None
+        if self.key_or_value == StringContext.KEY_PARAM and not self.buffer:
+            if not self.remaining_parameter_keys:
+                return None
+            # Definition order; the closing quote settles keys that are
+            # prefixes of others ("a" vs "ab").
+            return self.remaining_parameter_keys[0] + '"'
+        return None
+
+    def _snapshot(self) -> tuple:
+        return self.state, self.key_or_value, self.buffer, self.generated_text
+
+    def accepts(self, text: str) -> bool:
+        probe = self.clone()
+        probe.feed(text)
+        if probe.state == StateJSON.INVALID:
+            return False
+        return probe._snapshot() != self._snapshot()
+
     def feed(self, text: str):
         if self.state in (StateJSON.COMPLETE, StateJSON.INVALID):
             return self.generated_text
@@ -326,7 +363,8 @@ class JSONParser:
                     return self.generated_text
                 self.generated_text = self.generated_text + key_candidates[0] + '":'
                 if key_candidates[0] == 'prompt':
-                    self.generated_text = self.generated_text + ' "' + self.request + '", "'
+                    prompt = json.dumps(self.request, ensure_ascii=False)
+                    self.generated_text += ' ' + prompt + ', "'
                     self.state = StateJSON.IN_STRING
                     self.key_or_value = StringContext.KEY
                     return self.generated_text

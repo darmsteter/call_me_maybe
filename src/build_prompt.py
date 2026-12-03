@@ -1,7 +1,10 @@
-from .decoder import generate
+from .constrained_decoding import JSONParser, StateJSON
+from .decoder import build_token_strings, generate
 
 import time
 from json import loads
+
+MAX_NEW_TOKENS = 100
 
 def _format_function_definitions(functions):
     functions_message = "Available functions:\n\n"
@@ -32,12 +35,19 @@ def _build_prompt(function_definitions, user_request):
 
 def process_requests(model, functions, requests):
     function_definitions = _format_function_definitions(functions)
+    token_strings = build_token_strings(model)
     start = time.time()
     for request in requests:
         start_each = time.time()
         prompt = _build_prompt(function_definitions, request)
-        input_ids = model.encode(prompt)[0].tolist()
-        result = generate(model, input_ids, 50)
+        prompt_ids = model.encode(prompt)[0].tolist()
+        parser = JSONParser(functions, request.prompt)
+        result = generate(model, prompt_ids, parser, token_strings,
+                          MAX_NEW_TOKENS)
+        if parser.state != StateJSON.COMPLETE:
+            print(request, f"failed ({parser.state.name}): {result}")
+            print()
+            continue
         data = loads(result)
         print(request, result)
         end_each = time.time()
