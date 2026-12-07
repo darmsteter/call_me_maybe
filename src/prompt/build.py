@@ -1,4 +1,4 @@
-from ..constrained_decoding import JSONParser, StateJSON
+from ..constrained_decoding import FunctionCallParser, ParserState
 from ..constrained_decoding import build_token_strings, generate
 
 import time
@@ -45,10 +45,10 @@ def process_requests(model, functions, requests):
         start_each = time.time()
         prompt = _build_prompt(function_definitions, request)
         prompt_ids = model.encode(prompt)[0].tolist()
-        parser = JSONParser(functions, request.prompt)
+        parser = FunctionCallParser(functions, request.prompt)
         result = generate(model, prompt_ids, parser, token_strings,
                           MAX_NEW_TOKENS)
-        if parser.state != StateJSON.COMPLETE:
+        if parser.state != ParserState.COMPLETE:
             print(request, f"failed ({parser.state.name}): {result}")
             print()
             continue

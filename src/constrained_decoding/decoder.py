@@ -1,10 +1,10 @@
 from llm_sdk import Small_LLM_Model
 
-from .parser import JSONParser, StateJSON
+from .parser import FunctionCallParser, ParserState
 from .token_selector import pick_token
 
 
-def _consume_forced_text(parser: JSONParser) -> bool:
+def _consume_forced_text(parser: FunctionCallParser) -> bool:
     """Feed all currently available forced text into the parser.
 
     Repeatedly retrieves text that can be added without model
@@ -18,16 +18,16 @@ def _consume_forced_text(parser: JSONParser) -> bool:
     """
 
     text_added = False
-    forced_text = parser.forced_text()
+    forced_text = parser.get_forced_text()
     while forced_text is not None and parser.accepts(forced_text):
-        parser.feed(forced_text)
+        parser.process_text(forced_text)
         text_added = True
-        forced_text = parser.forced_text()
+        forced_text = parser.get_forced_text()
     return text_added
 
 
 def generate(model: Small_LLM_Model, prompt_ids: list[int],
-             parser: JSONParser, token_strings: list[str],
+             parser: FunctionCallParser, token_strings: list[str],
              max_new_tokens: int) -> str:
     """Generate JSON text using constrained decoding.
 
@@ -55,13 +55,13 @@ def generate(model: Small_LLM_Model, prompt_ids: list[int],
         if _consume_forced_text(parser):
             generated_ids = model.encode(parser.generated_text)[0].tolist()
             input_ids = prompt_ids + generated_ids
-        if parser.state in (StateJSON.COMPLETE, StateJSON.INVALID):
+        if parser.state in (ParserState.COMPLETE, ParserState.INVALID):
             break
         logits = model.get_logits_from_input_ids(input_ids)
         token_id = pick_token(parser, logits, token_strings)
         if token_id is None:
             break
-        parser.feed(token_strings[token_id])
+        parser.process_text(token_strings[token_id])
         generated_ids = model.encode(parser.generated_text)[0].tolist()
         input_ids = prompt_ids + generated_ids
 

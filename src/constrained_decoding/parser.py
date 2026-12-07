@@ -1,23 +1,33 @@
-from enum import Enum, auto
 import copy
 import json
 import math
 import re
-
-from pydantic import BaseModel, Field
+from enum import Enum, auto
 from typing import Any
 
 from ..data_parser import Function
 from ..enums import Types
 
-class StateJSON(Enum):
+
+class ParserState(Enum):
+    """Represent the current state of the JSON parser.
+
+    States describe the parser's progress while processing
+    a JSON string character by character.
+
+    START: No JSON content has been parsed yet.
+    EXPECT_KEY: The parser expects a JSON object key.
+    IN_STRING: The parser is processing a string.
+    IN_ESCAPE: The parser is processing an escape sequence.
+    IN_UNICODE: The parser is processing a Unicode escape sequence.
+    IN_NUMBER: The parser is processing a numeric value.
+    IN_LITERAL: The parser is processing a JSON literal.
+    COMPLETE: The JSON structure has been fully parsed.
+    INVALID: The input cannot form a valid JSON structure.
+    """
     START = auto()
 
-    EXPECT_VALUE = auto()
-    EXPECT_KEY_OR_END = auto()
     EXPECT_KEY = auto()
-    EXPECT_COLON = auto()
-    EXPECT_COMMA_OR_END = auto()
 
     IN_STRING = auto()
     IN_ESCAPE = auto()
@@ -29,207 +39,429 @@ class StateJSON(Enum):
     COMPLETE = auto()
     INVALID = auto()
 
-class StructureType(Enum):
-    OBJECT = 0
-    ARRAY = 1
-
 class StringContext(Enum):
-    KEY = auto()
-    VALUE_FUN = auto()
-    KEY_PARAM = auto()
-    VALUE_PARAM = auto()
+    """Represent the context of a string being parsed.
 
-class Output(BaseModel):
-    prompt: str = Field(..., min_length=1)
-    name: str = Field(..., min_length=1)
-    parameters: dict[str, Any] = Field(..., min_length=1)
+    TOP_LEVEL_KEY: A key in the top-level JSON object.
+    FUNCTION_NAME: A function name in the function call.
+    PARAMETER_KEY: A parameter key inside the parameters object.
+    PARAMETER_VALUE: A parameter value inside the parameters object.
+    """
 
-class JSONParser:
-    def __init__(self, function_definitions: list[Function], request):
-        self.function_definitions = function_definitions
+    TOP_LEVEL_KEY = auto()
+    FUNCTION_NAME = auto()
+    PARAMETER_KEY = auto()
+    PARAMETER_VALUE = auto()
 
-        self.request = request
-        self.generated_text = ""
-        self.buffer = ""
+class FunctionCallParser:
+    """Parse and validate a function call during constrained generation.
 
-        self.state = StateJSON.START
-        self.stack = []
+    The parser tracks the generated JSON text and its parsing state,
+    validates keys and parameter values against the available function
+    definitions, and provides forced text when the next part of the
+    output can be determined without model generation.
+    """
 
-        self.current_key = None
-        self.current_function = None
-        self.appeared_keys = set()
-        self.valid_parameter_keys = dict()
-
-        self.key_or_value = None
-
-        self.remaining_parameter_keys: list[str] = []
-        self.current_parameter = None
-        self.parameters: dict[str, Any] = {}
-        self.unicode_left = 0
-
-    correct_key_order = {
-        "prompt": 0,
-        "name": 1,
-        "parameters": 2,
+    EXPECTED_KEYS = ("prompt", "name", "parameters")
+    PARTIAL_NUMBER_PATTERN = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
+    FULL_NUMBER_PATTERN = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
+    JSON_LITERAL_VALUES = {
+        Types.BOOLEAN: {"true": True, "false": False},
+        Types.NONE: {"null": None},
     }
 
-    def _check_key_order(self, key) -> bool:
-        index = self.correct_key_order.get(key)
+    def __init__(self, function_definitions: list[Function], request: str):
+        """Initialize the parser with available functions and a user request.
 
-        if index is None or index != len(self.appeared_keys):
+        Args:
+            function_definitions: Available function definitions used
+                to validate function names and parameters.
+            request: Original user request included in the generated output.
+        """
+
+        # Input data
+        self.function_definitions = function_definitions
+        self.request = request
+
+        # Generated content
+        self.generated_text = ""
+        self.value_buffer = ""
+
+        # Parser state
+        self.state = ParserState.START
+        self.string_context = None
+        self.unicode_digits_remaining = 0
+
+        # Function selection
+        self.current_function = None
+
+        # Parameter tracking
+        self.seen_keys = set()
+        self.parameter_types = dict()
+        self.remaining_parameters: list[str] = []
+        self.current_parameter_name = None
+        self.parameters: dict[str, Any] = {}
+
+    def process_text(self, text: str) -> str:
+        """Process generated text and update the parser state.
+
+        Processes the input character by character, delegating
+        parameter and function name parsing to specialized handlers.
+
+        Args:
+            text: The next generated text fragment.
+
+        Returns:
+            The current generated JSON text.
+        """
+
+        if self.state in (ParserState.COMPLETE, ParserState.INVALID):
+            return self.generated_text
+        for char in text:
+            if self._is_in_parameters():
+                if self._process_parameter_char(char):
+                    return self.generated_text
+                continue
+            if self.state == ParserState.START:
+                if char == '{':
+                    self.state = ParserState.EXPECT_KEY
+                    self.generated_text = self.generated_text + char
+                else:
+                    self._invalidate()
+                    return self.generated_text
+            elif self.state == ParserState.EXPECT_KEY:
+                if char == '"':
+                    self.state = ParserState.IN_STRING
+                    self.string_context = StringContext.TOP_LEVEL_KEY
+                    self.generated_text = self.generated_text + char
+            elif self.state == ParserState.IN_STRING and self.string_context == StringContext.TOP_LEVEL_KEY:
+                next_key = self._get_next_key(char)
+                if next_key is None:
+                    self._invalidate()
+                    return self.generated_text
+                if not self._check_and_register_key(next_key):
+                    self._invalidate()
+                    return self.generated_text
+                self.generated_text = self.generated_text + next_key + '":'
+                if next_key == 'prompt':
+                    prompt = json.dumps(self.request, ensure_ascii=False)
+                    self.generated_text += ' ' + prompt + ', "'
+                    self.state = ParserState.IN_STRING
+                    self.string_context = StringContext.TOP_LEVEL_KEY
+                    return self.generated_text
+                elif next_key == 'name':
+                    self.generated_text = self.generated_text + ' "'
+                    self.state = ParserState.IN_STRING
+                    self.string_context = StringContext.FUNCTION_NAME
+                    return self.generated_text
+                elif next_key == 'parameters':
+                    self.generated_text = self.generated_text + ' {"'
+                    self.state = ParserState.IN_STRING
+                    self.string_context = StringContext.PARAMETER_KEY
+                    return self.generated_text
+            if self.state == ParserState.IN_STRING and self.string_context == StringContext.FUNCTION_NAME:
+                if self._process_function_name(char):
+                    return self.generated_text
+                continue
+        return self.generated_text
+
+    def get_forced_text(self) -> str | None:
+        """Return text that can be generated without model prediction."""
+
+        if self.state == ParserState.START:
+            return '{"'
+        if self.state != ParserState.IN_STRING:
+            return None
+        if self.string_context == StringContext.TOP_LEVEL_KEY:
+            next_key = self._get_next_key("")
+            return next_key if next_key else None
+        if self.string_context == StringContext.PARAMETER_KEY and not self.value_buffer:
+            if not self.remaining_parameters:
+                return None
+            return self.remaining_parameters[0] + '"'
+        return None
+
+    def accepts(self, text: str) -> bool:
+        """Check whether text advances the parser without invalidating it.
+
+        The check is performed on a copy, leaving the current parser
+        state unchanged.
+
+        Args:
+            text: The text to validate.
+
+        Returns:
+            True if the text is accepted and changes the parser state,
+            False otherwise.
+        """
+
+        probe = self._clone()
+        probe.process_text(text)
+        if probe.state == ParserState.INVALID:
+            return False
+        return probe._snapshot() != self._snapshot()
+
+    def _check_and_register_key(self, key: str) -> bool:
+        """Check whether a key is expected and register it.
+
+        A key is accepted only if it matches the next expected position
+        in the JSON structure.
+
+        Args:
+            key: The key to validate.
+
+        Returns:
+            True if the key is valid and registered, False otherwise.
+        """
+
+        if key != self.EXPECTED_KEYS[len(self.seen_keys)]:
             return False
 
-        self.appeared_keys.add(key)
+        self.seen_keys.add(key)
         return True
 
-    def _get_key_candidates(self, prefix: str) -> list[str]:
-        next_index = len(self.appeared_keys)
+    def _get_next_key(self, prefix: str) -> str | None:
+        """Get the next expected key matching the given prefix.
 
-        return [
-        key
-        for key, index in self.correct_key_order.items()
-        if index == next_index and key.startswith(prefix)
-    ]
+        Args:
+            prefix: The beginning of the key to match.
 
-    def _get_parameter_key_candidates(self, prefix: str) -> list[str]:
-        return [
-            key
-            for key in self.valid_parameter_keys
-            if key.startswith(prefix)
-        ]
+        Returns:
+            The matching key, or None if no key matches.
+        """
+        if len(self.seen_keys) >= len(self.EXPECTED_KEYS):
+            return None
 
-    def _select_function(self, function: Function) -> None:
-        self.current_function = function
-        self.generated_text += function.name[len(self.buffer):]
-        self.generated_text += '", "'
-        self.buffer = ""
-        self.state = StateJSON.IN_STRING
-        self.key_or_value = StringContext.KEY
-        self._get_function_parameters()
+        next_key = self.EXPECTED_KEYS[len(self.seen_keys)]
+        return next_key if next_key.startswith(prefix) else None
 
-    def _feed_function_name(self, char: str) -> bool:
+    def _invalidate(self) -> None:
+        """Mark the parser as invalid and reset the generated output."""
+
+        self.state = ParserState.INVALID
+        self.generated_text = "{}"
+
+    def _process_function_name(self, char: str) -> bool:
+        """Process a character while parsing a function name.
+
+        Matches the generated function name against available function
+        definitions. Selects the function when its name is identified
+        or invalidates the parser if no matching function exists.
+
+        Args:
+            char: The next character of the function name.
+
+        Returns:
+            True if function selection or parser invalidation occurred,
+            False if more characters can be processed.
+        """
         if char == '"':
-            if not self.buffer:
-                return False
-            for fun in self.function_definitions:
-                if fun.name == self.buffer:
-                    self._select_function(fun)
+            if not self.value_buffer:
+                self._invalidate()
+                return True
+            for function in self.function_definitions:
+                if function.name == self.value_buffer:
+                    self._select_function(function)
                     return True
             self._invalidate()
             return True
 
         candidates = [
             fun for fun in self.function_definitions
-            if fun.name.startswith(self.buffer + char)
+            if fun.name.startswith(self.value_buffer + char)
         ]
         if not candidates:
             self._invalidate()
             return True
 
-        self.buffer += char
+        self.value_buffer += char
         self.generated_text += char
         if len(candidates) == 1:
             self._select_function(candidates[0])
             return True
         return False
 
-    def _get_function_parameters(self):
-        self.valid_parameter_keys = {}
+    def _select_function(self, function: Function) -> None:
+        """Select a function and prepare the parser for its parameters.
+
+        Completes the function name in the generated JSON, updates
+        the parser state and initializes the function parameter data.
+
+        Args:
+            function: The selected function definition.
+        """
+
+        self.current_function = function
+        self.generated_text += function.name[len(self.value_buffer):]
+        self.generated_text += '", "'
+        self.value_buffer = ""
+        self.state = ParserState.IN_STRING
+        self.string_context = StringContext.TOP_LEVEL_KEY
+        self._initialize_function_parameters()
+
+    def _initialize_function_parameters(self):
+        """Initialize parameter tracking for the selected function.
+
+        Builds a mapping of valid parameter names to their types
+        and resets the state used to track parameter values.
+        """
+        self.parameter_types: dict[str, Types] = {}
+
         for parameter in self.current_function.parameters:
-            self.valid_parameter_keys[parameter.name] = parameter.type
-        self.remaining_parameter_keys = list(self.valid_parameter_keys)
+            self.parameter_types[parameter.name] = parameter.type
+
+        self.remaining_parameters = list(self.parameter_types)
         self.parameters = {}
 
-    PARTIAL_NUMBER = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
-    FULL_NUMBER = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
-    LITERALS = {
-        Types.BOOLEAN: {"true": True, "false": False},
-        Types.NONE: {"null": None},
-    }
-
-    def _invalidate(self) -> None:
-        self.state = StateJSON.INVALID
-        self.generated_text = "{}"
-
     def _start_parameter_value(self, name: str) -> None:
+        """Prepare the parser to process a parameter value.
+
+        Records the parameter name, removes it from the remaining keys,
+        and sets the parser state according to the parameter type.
+
+        Args:
+            name: The name of the parameter whose value is being processed.
+        """
+
         self.current_parameter = name
-        self.remaining_parameter_keys.remove(name)
-        self.buffer = ""
-        param_type = self.valid_parameter_keys[name]
+        self.remaining_parameters.remove(name)
+        self.value_buffer = ""
+
+        parameter_type = self.parameter_types[name]
 
         self.generated_text += '": '
-        if param_type == Types.STRING:
+
+        if parameter_type == Types.STRING:
             self.generated_text += '"'
-            self.state = StateJSON.IN_STRING
-            self.key_or_value = StringContext.VALUE_PARAM
-        elif param_type in (Types.NUMBER, Types.INTEGER):
-            self.state = StateJSON.IN_NUMBER
+            self.state = ParserState.IN_STRING
+            self.string_context = StringContext.PARAMETER_VALUE
+        elif parameter_type in (Types.NUMBER, Types.INTEGER):
+            self.state = ParserState.IN_NUMBER
         else:
-            self.state = StateJSON.IN_LITERAL
+            self.state = ParserState.IN_LITERAL
 
     def _finish_parameter_value(self, value: Any) -> None:
+        """Store a completed parameter value and update the parser state.
+
+        If more parameters remain, prepares the parser to process
+        the next parameter key. Otherwise, completes the JSON object.
+
+        Args:
+            value: The parsed parameter value.
+        """
+
         self.parameters[self.current_parameter] = value
         self.current_parameter = None
-        self.buffer = ""
+        self.value_buffer = ""
 
-        if self.remaining_parameter_keys:
+        if self.remaining_parameters:
             self.generated_text += ', "'
-            self.state = StateJSON.IN_STRING
-            self.key_or_value = StringContext.KEY_PARAM
+            self.state = ParserState.IN_STRING
+            self.string_context = StringContext.PARAMETER_KEY
         else:
             self.generated_text += '}}'
-            self.state = StateJSON.COMPLETE
+            self.state = ParserState.COMPLETE
 
-    def _feed_parameter_key(self, char: str) -> bool:
-        if not self.buffer and char in ' \n\t,"':
+    def _process_parameter_char(self, char: str) -> bool:
+        """Delegate parameter parsing to the appropriate handler.
+
+        Args:
+            char: The next character to process.
+
+        Returns:
+            The result returned by the selected parsing handler.
+        """
+
+        if (
+                self.state == ParserState.IN_STRING
+                and self.string_context == StringContext.PARAMETER_KEY
+        ):
+            return self._process_parameter_key(char)
+
+        if self.state == ParserState.IN_NUMBER:
+            return self._process_number_value(char)
+
+        if self.state == ParserState.IN_LITERAL:
+            return self._process_literal_value(char)
+
+        return self._process_string_value(char)
+
+    def _process_parameter_key(self, char: str) -> bool:
+        """Process a character while parsing a parameter name.
+
+        Matches the generated parameter name against the remaining
+        parameter keys and selects it when a unique match is found.
+
+        Args:
+            char: The next character of the parameter name.
+
+        Returns:
+            True if a parameter is selected or the parser is invalidated,
+            False if more characters can be processed.
+        """
+
+        if not self.value_buffer and char in ' \n\t\r,"':
             return False
         if char == '"':
-            if self.buffer in self.remaining_parameter_keys:
-                self._start_parameter_value(self.buffer)
+            if self.value_buffer in self.remaining_parameters:
+                self._start_parameter_value(self.value_buffer)
                 return True
             self._invalidate()
             return True
 
         candidates = [
-            key for key in self.remaining_parameter_keys
-            if key.startswith(self.buffer + char)
+            parameter_name for parameter_name in self.remaining_parameters
+            if parameter_name.startswith(self.value_buffer + char)
         ]
         if not candidates:
             self._invalidate()
             return True
 
-        self.buffer += char
+        self.value_buffer += char
         self.generated_text += char
         if len(candidates) == 1:
-            self.generated_text += candidates[0][len(self.buffer):]
+            self.generated_text += candidates[0][len(self.value_buffer):]
             self._start_parameter_value(candidates[0])
             return True
         return False
 
-    def _feed_string_value(self, char: str) -> bool:
-        if self.state == StateJSON.IN_ESCAPE:
+    def _process_string_value(self, char: str) -> bool:
+        """Process a character while parsing a string value.
+
+        Handles escape sequences and Unicode escapes, accumulates
+        the string content, and completes the parameter value
+        when the closing quote is encountered.
+
+        Args:
+            char: The next character of the string value.
+
+        Returns:
+            True if the parameter value is completed or the parser
+            is invalidated, False if string parsing continues.
+        """
+
+        if self.state == ParserState.IN_ESCAPE:
             if char == 'u':
-                self.state = StateJSON.IN_UNICODE
-                self.unicode_left = 4
-            elif char in '"\\':
-                self.state = StateJSON.IN_STRING
+                self.state = ParserState.IN_UNICODE
+                self.unicode_digits_remaining = 4
+            elif char in '"\\/bfnrt':
+                self.state = ParserState.IN_STRING
             else:
-                self.buffer += '\\'
-                self.generated_text += '\\'
-                self.state = StateJSON.IN_STRING
-        elif not self.buffer and char in " \t":
+                self._invalidate()
+                return True
+        elif not self.value_buffer and char in " \t":
             return False
-        elif self.state == StateJSON.IN_UNICODE:
+        elif self.state == ParserState.IN_UNICODE:
             if char not in "0123456789abcdefABCDEF":
                 self._invalidate()
                 return True
-            self.unicode_left -= 1
-            if self.unicode_left == 0:
-                self.state = StateJSON.IN_STRING
+            self.unicode_digits_remaining -= 1
+            if self.unicode_digits_remaining == 0:
+                self.state = ParserState.IN_STRING
         elif char == '\\':
-            self.state = StateJSON.IN_ESCAPE
+            self.state = ParserState.IN_ESCAPE
         elif char == '"':
-            value = json.loads('"' + self.buffer + '"')
+            value = json.loads('"' + self.value_buffer + '"')
             self.generated_text += '"'
             self._finish_parameter_value(value)
             return True
@@ -237,146 +469,104 @@ class JSONParser:
             self._invalidate()
             return True
 
-        self.buffer += char
+        self.value_buffer += char
         self.generated_text += char
         return False
 
-    def _feed_number_value(self, char: str) -> bool:
-        if self.PARTIAL_NUMBER.match(self.buffer + char):
-            self.buffer += char
+    def _process_number_value(self, char: str) -> bool:
+        """Process a character while parsing a numeric parameter value.
+
+        Accumulates a number until a character marks its end, validates
+        the complete number, and stores the parsed value.
+
+        Args:
+            char: The next character of the numeric value.
+
+        Returns:
+            True if the number is completed or the parser is invalidated,
+            False if number parsing continues.
+        """
+
+        if self.PARTIAL_NUMBER_PATTERN.match(self.value_buffer + char):
+            self.value_buffer += char
             self.generated_text += char
             return False
-        if not self.buffer and char in " \n\t":
+        if not self.value_buffer and char in " \n\t":
             return False
-        if not self.FULL_NUMBER.match(self.buffer):
+        if not self.FULL_NUMBER_PATTERN.match(self.value_buffer):
             self._invalidate()
             return True
-        value = float(self.buffer)
+        value = float(self.value_buffer)
         if not math.isfinite(value):
             self._invalidate()
             return True
-        self.generated_text = (self.generated_text[:-len(self.buffer)]
+        self.generated_text = (self.generated_text[:-len(self.value_buffer)]
                                + json.dumps(value))
         self._finish_parameter_value(value)
         return True
 
-    def _feed_literal_value(self, char: str) -> bool:
-        if not self.buffer and char in " \n\t":
+    def _process_literal_value(self, char: str) -> bool:
+        """Process a character while parsing a literal parameter value.
+
+        Matches the generated text against the literals allowed for
+        the current parameter and completes the value when a unique
+        candidate is identified.
+
+        Args:
+            char: The next character of the literal value.
+
+        Returns:
+            True if the value is completed or the parser is invalidated,
+            False if more characters can be processed.
+        """
+
+        if not self.value_buffer and char in " \n\t\r":
             return False
-        literals = self.LITERALS.get(
-            self.valid_parameter_keys[self.current_parameter], {})
+
+        parameter_type = self.parameter_types[self.current_parameter]
+        literals = self.JSON_LITERAL_VALUES.get(parameter_type, {})
+
         candidates = [
-            lit for lit in literals if lit.startswith(self.buffer + char)
+            literal for literal in literals if literal.startswith(self.value_buffer + char)
         ]
         if not candidates:
             self._invalidate()
             return True
-        self.buffer += char
+        self.value_buffer += char
         if len(candidates) == 1:
-            self.generated_text += candidates[0][len(self.buffer) - 1:]
+            self.generated_text += candidates[0][len(self.value_buffer) - 1:]
             self._finish_parameter_value(literals[candidates[0]])
             return True
         self.generated_text += char
         return False
 
-    def _feed_parameter_char(self, char: str) -> bool:
-        if self.state == StateJSON.IN_STRING \
-                and self.key_or_value == StringContext.KEY_PARAM:
-            return self._feed_parameter_key(char)
-        if self.state == StateJSON.IN_NUMBER:
-            return self._feed_number_value(char)
-        if self.state == StateJSON.IN_LITERAL:
-            return self._feed_literal_value(char)
-        return self._feed_string_value(char)
 
-    def _in_parameters(self) -> bool:
-        if self.state in (StateJSON.IN_NUMBER, StateJSON.IN_LITERAL,
-                          StateJSON.IN_ESCAPE, StateJSON.IN_UNICODE):
+    def _is_in_parameters(self) -> bool:
+        """Check whether the parser is processing function parameters."""
+
+        if self.state in (
+                ParserState.IN_NUMBER,
+                ParserState.IN_LITERAL,
+                ParserState.IN_ESCAPE,
+                ParserState.IN_UNICODE
+        ):
             return True
-        return self.state == StateJSON.IN_STRING and self.key_or_value in (
-            StringContext.KEY_PARAM, StringContext.VALUE_PARAM)
 
-    def clone(self) -> "JSONParser":
-        twin = copy.copy(self)
-        twin.stack = list(self.stack)
-        twin.appeared_keys = set(self.appeared_keys)
-        twin.valid_parameter_keys = dict(self.valid_parameter_keys)
-        twin.remaining_parameter_keys = list(self.remaining_parameter_keys)
-        twin.parameters = dict(self.parameters)
-        return twin
+        return self.state == ParserState.IN_STRING and self.string_context in (
+            StringContext.PARAMETER_KEY, StringContext.PARAMETER_VALUE)
 
-    def forced_text(self) -> str | None:
-        if self.state == StateJSON.START:
-            return '{"'
-        if self.state != StateJSON.IN_STRING:
-            return None
-        if self.key_or_value == StringContext.KEY:
-            next_keys = self._get_key_candidates("")
-            return next_keys[0][0] if next_keys else None
-        if self.key_or_value == StringContext.KEY_PARAM and not self.buffer:
-            if not self.remaining_parameter_keys:
-                return None
-            return self.remaining_parameter_keys[0] + '"'
-        return None
+    def _clone(self) -> "FunctionCallParser":
+        """Create an independent copy of the parser state."""
+
+        clone = copy.copy(self)
+        clone.seen_keys = set(self.seen_keys)
+        clone.parameter_types = dict(self.parameter_types)
+        clone.remaining_parameters = list(self.remaining_parameters)
+        clone.parameters = dict(self.parameters)
+        return clone
+
 
     def _snapshot(self) -> tuple:
-        return self.state, self.key_or_value, self.buffer, self.generated_text
+        """Capture the parser state for comparison."""
 
-    def accepts(self, text: str) -> bool:
-        probe = self.clone()
-        probe.feed(text)
-        if probe.state == StateJSON.INVALID:
-            return False
-        return probe._snapshot() != self._snapshot()
-
-    def feed(self, text: str):
-        if self.state in (StateJSON.COMPLETE, StateJSON.INVALID):
-            return self.generated_text
-        for char in text:
-            if self._in_parameters():
-                if self._feed_parameter_char(char):
-                    return self.generated_text
-                continue
-            if self.state == StateJSON.START:
-                if char == '{':
-                    self.state = StateJSON.EXPECT_KEY
-                    self.generated_text = self.generated_text + char
-                else:
-                    self.state = StateJSON.INVALID
-                    self.generated_text = "{}"
-            elif self.state == StateJSON.EXPECT_KEY:
-                if char == '"':
-                    self.state = StateJSON.IN_STRING
-                    self.key_or_value = StringContext.KEY
-                    self.generated_text = self.generated_text + char
-            elif self.state == StateJSON.IN_STRING and self.key_or_value == StringContext.KEY:
-                key_candidates = self._get_key_candidates(char)
-                if len(key_candidates) == 0:
-                    self.state = StateJSON.INVALID
-                    self.generated_text = "{}"
-                    return self.generated_text
-                if not self._check_key_order(key_candidates[0]):
-                    self.generated_text = "{}"
-                    return self.generated_text
-                self.generated_text = self.generated_text + key_candidates[0] + '":'
-                if key_candidates[0] == 'prompt':
-                    prompt = json.dumps(self.request, ensure_ascii=False)
-                    self.generated_text += ' ' + prompt + ', "'
-                    self.state = StateJSON.IN_STRING
-                    self.key_or_value = StringContext.KEY
-                    return self.generated_text
-                elif key_candidates[0] == 'name':
-                    self.generated_text = self.generated_text + ' "'
-                    self.state = StateJSON.IN_STRING
-                    self.key_or_value = StringContext.VALUE_FUN
-                    return self.generated_text
-                elif key_candidates[0] == 'parameters':
-                    self.generated_text = self.generated_text + ' {"'
-                    self.state = StateJSON.IN_STRING
-                    self.key_or_value = StringContext.KEY_PARAM
-                    return self.generated_text
-            if self.state == StateJSON.IN_STRING and self.key_or_value == StringContext.VALUE_FUN:
-                if self._feed_function_name(char):
-                    return self.generated_text
-                continue
-        return self.generated_text
+        return self.state, self.string_context, self.value_buffer, self.generated_text

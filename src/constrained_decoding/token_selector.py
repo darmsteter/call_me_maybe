@@ -1,11 +1,11 @@
 import heapq
 
-from .parser import JSONParser
+from .parser import FunctionCallParser
 
 INITIAL_CANDIDATES_COUNT = 100
 
 
-def _first_allowed(parser: JSONParser, token_ids: list[int],
+def _first_allowed(parser: FunctionCallParser, token_ids: list[int],
                    token_strings: list[str]) -> int | None:
     """Find the first token that is accepted by the JSON parser.
 
@@ -31,7 +31,7 @@ def _first_allowed(parser: JSONParser, token_ids: list[int],
     return None
 
 
-def pick_token(parser: JSONParser, logits: list[float],
+def pick_token(parser: FunctionCallParser, logits: list[float],
                token_strings: list[str]) -> int | None:
     """Select the highest-ranked token accepted by the JSON parser.
 
