@@ -56,6 +56,13 @@ def pick_token(parser: FunctionCallParser, logits: list[float],
     allowed_token_id = _first_allowed(parser, top_candidates, token_strings)
     if allowed_token_id is not None:
         return allowed_token_id
-    ranked_token_ids = sorted(range(len(logits)), key=lambda candidate_id: logits[candidate_id],
-                        reverse=True)
-    return _first_allowed(parser, ranked_token_ids[INITIAL_CANDIDATES_COUNT:], token_strings)
+    ranked_token_ids = sorted(
+        range(len(logits)),
+        key=lambda candidate_id: logits[candidate_id],
+        reverse=True
+    )
+    return _first_allowed(
+        parser,
+        ranked_token_ids[INITIAL_CANDIDATES_COUNT:],
+        token_strings
+    )

@@ -39,6 +39,7 @@ class ParserState(Enum):
     COMPLETE = auto()
     INVALID = auto()
 
+
 class StringContext(Enum):
     """Represent the context of a string being parsed.
 
@@ -53,6 +54,7 @@ class StringContext(Enum):
     PARAMETER_KEY = auto()
     PARAMETER_VALUE = auto()
 
+
 class FunctionCallParser:
     """Parse and validate a function call during constrained generation.
 
@@ -65,7 +67,7 @@ class FunctionCallParser:
     EXPECTED_KEYS = ("prompt", "name", "parameters")
     PARTIAL_NUMBER_PATTERN = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
     FULL_NUMBER_PATTERN = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
-    JSON_LITERAL_VALUES = {
+    JSON_LITERAL_VALUES: dict[Types, dict[str, Any]] = {
         Types.BOOLEAN: {"true": True, "false": False},
         Types.NONE: {"null": None},
     }
@@ -89,15 +91,15 @@ class FunctionCallParser:
 
         # Parser state
         self.state = ParserState.START
-        self.string_context = None
+        self.string_context: StringContext | None = None
         self.unicode_digits_remaining = 0
 
         # Function selection
-        self.current_function = None
+        self.current_function: Function | None  = None
 
         # Parameter tracking
-        self.seen_keys = set()
-        self.parameter_types = dict()
+        self.seen_keys: set[str] = set()
+        self.parameter_types: dict[str, Types] = dict()
         self.remaining_parameters: list[str] = []
         self.current_parameter_name = None
         self.parameters: dict[str, Any] = {}
@@ -134,7 +136,10 @@ class FunctionCallParser:
                     self.state = ParserState.IN_STRING
                     self.string_context = StringContext.TOP_LEVEL_KEY
                     self.generated_text = self.generated_text + char
-            elif self.state == ParserState.IN_STRING and self.string_context == StringContext.TOP_LEVEL_KEY:
+            elif (
+                    self.state == ParserState.IN_STRING
+                    and self.string_context == StringContext.TOP_LEVEL_KEY
+            ):
                 next_key = self._get_next_key(char)
                 if next_key is None:
                     self._invalidate()
@@ -159,7 +164,10 @@ class FunctionCallParser:
                     self.state = ParserState.IN_STRING
                     self.string_context = StringContext.PARAMETER_KEY
                     return self.generated_text
-            if self.state == ParserState.IN_STRING and self.string_context == StringContext.FUNCTION_NAME:
+            if (
+                    self.state == ParserState.IN_STRING
+                    and self.string_context == StringContext.FUNCTION_NAME
+            ):
                 if self._process_function_name(char):
                     return self.generated_text
                 continue
@@ -175,7 +183,10 @@ class FunctionCallParser:
         if self.string_context == StringContext.TOP_LEVEL_KEY:
             next_key = self._get_next_key("")
             return next_key if next_key else None
-        if self.string_context == StringContext.PARAMETER_KEY and not self.value_buffer:
+        if (
+                self.string_context == StringContext.PARAMETER_KEY
+                and not self.value_buffer
+        ):
             if not self.remaining_parameters:
                 return None
             return self.remaining_parameters[0] + '"'
@@ -299,13 +310,16 @@ class FunctionCallParser:
         self.string_context = StringContext.TOP_LEVEL_KEY
         self._initialize_function_parameters()
 
-    def _initialize_function_parameters(self):
+    def _initialize_function_parameters(self) -> None:
         """Initialize parameter tracking for the selected function.
 
         Builds a mapping of valid parameter names to their types
         and resets the state used to track parameter values.
         """
-        self.parameter_types: dict[str, Types] = {}
+        if self.current_function is None:
+            raise ValueError("No function has been selected")
+
+        self.parameter_types = {}
 
         for parameter in self.current_function.parameters:
             self.parameter_types[parameter.name] = parameter.type
@@ -323,7 +337,7 @@ class FunctionCallParser:
             name: The name of the parameter whose value is being processed.
         """
 
-        self.current_parameter = name
+        self.current_parameter: str | None = name
         self.remaining_parameters.remove(name)
         self.value_buffer = ""
 
@@ -349,6 +363,8 @@ class FunctionCallParser:
         Args:
             value: The parsed parameter value.
         """
+        if self.current_parameter is None:
+            raise ValueError("No parameter is currently being processed")
 
         self.parameters[self.current_parameter] = value
         self.current_parameter = None
@@ -519,6 +535,8 @@ class FunctionCallParser:
             True if the value is completed or the parser is invalidated,
             False if more characters can be processed.
         """
+        if self.current_parameter is None:
+            raise ValueError("No parameter is currently being processed")
 
         if not self.value_buffer and char in " \n\t\r":
             return False
@@ -527,7 +545,9 @@ class FunctionCallParser:
         literals = self.JSON_LITERAL_VALUES.get(parameter_type, {})
 
         candidates = [
-            literal for literal in literals if literal.startswith(self.value_buffer + char)
+            literal
+            for literal in literals
+            if literal.startswith(self.value_buffer + char)
         ]
         if not candidates:
             self._invalidate()
@@ -539,7 +559,6 @@ class FunctionCallParser:
             return True
         self.generated_text += char
         return False
-
 
     def _is_in_parameters(self) -> bool:
         """Check whether the parser is processing function parameters."""
@@ -565,8 +584,12 @@ class FunctionCallParser:
         clone.parameters = dict(self.parameters)
         return clone
 
-
-    def _snapshot(self) -> tuple:
+    def _snapshot(self) -> tuple[ParserState, StringContext | None, str, str]:
         """Capture the parser state for comparison."""
 
-        return self.state, self.string_context, self.value_buffer, self.generated_text
+        return (
+            self.state,
+            self.string_context,
+            self.value_buffer,
+            self.generated_text,
+        )
