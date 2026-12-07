@@ -6,6 +6,8 @@ from .utils import check_duplicates
 
 from json import load, JSONDecodeError
 
+from pydantic import ValidationError
+
 def _parse_function(data: dict) -> Function:
     Fields.validate_function(data)
     parameters = data["parameters"]
@@ -15,6 +17,8 @@ def _parse_function(data: dict) -> Function:
         for parameter, _type in parameters.items():
             parsed_parameter = Parameter(name=parameter, type=_type["type"])
             parsed_parameters.append(parsed_parameter)
+    except ValidationError as e:
+        raise FunctionsParserError(e)
     except KeyError as e:
         raise FunctionsParserError(f"Expected key {e} for parameter '{parameter}' type.")
     try:

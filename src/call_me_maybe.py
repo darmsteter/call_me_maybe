@@ -3,7 +3,7 @@ from llm_sdk import Small_LLM_Model
 from .data_parser import read_functions_file, read_requests_file
 from .errors import FunctionsParserError, FileError, RunningError
 from .enums import Flags, DefaultFiles
-from .build_prompt import process_requests
+from .prompt import process_requests
 from .output import output_json
 
 import sys

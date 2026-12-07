@@ -1,5 +1,5 @@
-from .constrained_decoding import JSONParser, StateJSON
-from .decoder import build_token_strings, generate
+from ..constrained_decoding import JSONParser, StateJSON
+from ..constrained_decoding import build_token_strings, generate
 
 import time
 from json import loads
