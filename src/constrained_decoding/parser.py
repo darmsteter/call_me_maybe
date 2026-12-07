@@ -1,6 +1,7 @@
 from enum import Enum, auto
 import copy
 import json
+import math
 import re
 
 from pydantic import BaseModel, Field
@@ -141,8 +142,6 @@ class JSONParser:
 
     PARTIAL_NUMBER = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
     FULL_NUMBER = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
-    PARTIAL_INTEGER = re.compile(r"^-?\d*$")
-    FULL_INTEGER = re.compile(r"^-?\d+$")
     LITERALS = {
         Types.BOOLEAN: {"true": True, "false": False},
         Types.NONE: {"null": None},
@@ -212,11 +211,14 @@ class JSONParser:
             if char == 'u':
                 self.state = StateJSON.IN_UNICODE
                 self.unicode_left = 4
-            elif char in '"\\/bfnrt':
+            elif char in '"\\':
                 self.state = StateJSON.IN_STRING
             else:
-                self._invalidate()
-                return True
+                self.buffer += '\\'
+                self.generated_text += '\\'
+                self.state = StateJSON.IN_STRING
+        elif not self.buffer and char in " \t":
+            return False
         elif self.state == StateJSON.IN_UNICODE:
             if char not in "0123456789abcdefABCDEF":
                 self._invalidate()
@@ -240,22 +242,22 @@ class JSONParser:
         return False
 
     def _feed_number_value(self, char: str) -> bool:
-        param_type = self.valid_parameter_keys[self.current_parameter]
-        if param_type == Types.INTEGER:
-            partial, full, cast = self.PARTIAL_INTEGER, self.FULL_INTEGER, int
-        else:
-            partial, full, cast = self.PARTIAL_NUMBER, self.FULL_NUMBER, float
-
-        if partial.match(self.buffer + char):
+        if self.PARTIAL_NUMBER.match(self.buffer + char):
             self.buffer += char
             self.generated_text += char
             return False
         if not self.buffer and char in " \n\t":
             return False
-        if not full.match(self.buffer):
+        if not self.FULL_NUMBER.match(self.buffer):
             self._invalidate()
             return True
-        self._finish_parameter_value(cast(self.buffer))
+        value = float(self.buffer)
+        if not math.isfinite(value):
+            self._invalidate()
+            return True
+        self.generated_text = (self.generated_text[:-len(self.buffer)]
+                               + json.dumps(value))
+        self._finish_parameter_value(value)
         return True
 
     def _feed_literal_value(self, char: str) -> bool:
@@ -304,9 +306,6 @@ class JSONParser:
         return twin
 
     def forced_text(self) -> str | None:
-        """Text that is the only valid continuation, or None if the model
-        has to choose. Lets the decoder skip a model call.
-        """
         if self.state == StateJSON.START:
             return '{"'
         if self.state != StateJSON.IN_STRING:
@@ -317,8 +316,6 @@ class JSONParser:
         if self.key_or_value == StringContext.KEY_PARAM and not self.buffer:
             if not self.remaining_parameter_keys:
                 return None
-            # Definition order; the closing quote settles keys that are
-            # prefixes of others ("a" vs "ab").
             return self.remaining_parameter_keys[0] + '"'
         return None
 
