@@ -4,6 +4,7 @@ from .data_parser import read_functions_file, read_requests_file
 from .errors import FunctionsParserError, FileError, RunningError
 from .enums import Flags, DefaultFiles
 from .build_prompt import process_requests
+from .output import output_json
 
 import sys
 
@@ -38,9 +39,10 @@ def main():
 
         model = Small_LLM_Model(model_name="Qwen/Qwen3-0.6B")
 
-        process_requests(model, functions, tests)
+        json_list = process_requests(model, functions, tests)
+        output_json(json_list, files[Flags.OUTPUT])
     except FunctionsParserError as e:
-        print(e)
+        print(f"Function parser error: {e}")
     except FileError as e:
         print("Running program: uv run python -m src [--functions_definition <function_definition_file>] [--input <input_file>] [--output <output_file>]:", e)
     except RunningError as e:
