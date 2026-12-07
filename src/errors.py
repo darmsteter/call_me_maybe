@@ -1,20 +1,14 @@
 class FunctionsParserError(Exception):
-    def __init__(self, message: str = "Unknown function parser error"):
-        self.message = message
-        super().__init__(self.message)
+    """Raised when function definitions cannot be parsed."""
+
 
 class RequestParserError(Exception):
-    def __init__(self, message: str = "Unknown request parser error"):
-        self.message = message
+    """Raised when user requests cannot be parsed."""
+
 
 class FileError(Exception):
-    def __init__(self, message: str = "Unknown file error"):
-        self.message = message
-        super().__init__(self.message)
+    """Raised when a file cannot be accessed or processed."""
 
-    def __str__(self) -> str:
-        return self.message
 
 class RunningError(Exception):
-    def __init__(self, message: str = "Unknown running error"):
-        self.message = message
+    """Raised when the application cannot be started correctly."""

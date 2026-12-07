@@ -95,7 +95,7 @@ class FunctionCallParser:
         self.unicode_digits_remaining = 0
 
         # Function selection
-        self.current_function: Function | None  = None
+        self.current_function: Function | None = None
 
         # Parameter tracking
         self.seen_keys: set[str] = set()

@@ -1,26 +1,45 @@
-from ..errors import FunctionsParserError, FileError
-from ..enums import Fields
-
-from .models import Function, Parameter
-from .utils import check_duplicates
-
-from json import load, JSONDecodeError
+from json import JSONDecodeError, load
+from typing import Any
 
 from pydantic import ValidationError
 
-def _parse_function(data: dict) -> Function:
+from ..enums import Fields
+from ..errors import FileError, FunctionsParserError
+from .models import Function, Parameter
+from .utils import check_duplicates
+
+
+def _parse_function(data: dict[str, Any]) -> Function:
+    """Parse a function definition into a Function model.
+
+    Args:
+        data: Dictionary containing the function definition.
+
+    Returns:
+        Parsed function model.
+
+    Raises:
+        FunctionsParserError: If the function definition is invalid.
+    """
+
     Fields.validate_function(data)
+
     parameters = data["parameters"]
     parsed_parameters = []
-    parameter = ""
-    try:
-        for parameter, _type in parameters.items():
-            parsed_parameter = Parameter(name=parameter, type=_type["type"])
-            parsed_parameters.append(parsed_parameter)
-    except ValidationError as e:
-        raise FunctionsParserError(e)
-    except KeyError as e:
-        raise FunctionsParserError(f"Expected key {e} for parameter '{parameter}' type.")
+
+    for parameter_name, parameter_data in parameters.items():
+        try:
+            parameter = Parameter(
+                name=parameter_name,
+                type=parameter_data["type"],
+            )
+            parsed_parameters.append(parameter)
+        except ValidationError as e:
+            raise FunctionsParserError(str(e)) from e
+        except KeyError as e:
+            raise FunctionsParserError(
+                f"Expected key {e} for parameter '{parameter_name}' type."
+            ) from e
     try:
         return Function(
             name=data["name"],
@@ -28,13 +47,31 @@ def _parse_function(data: dict) -> Function:
             parameters=parsed_parameters,
             return_type=data["returns"]["type"]
         )
+    except ValidationError as e:
+        raise FunctionsParserError(str(e)) from e
     except KeyError as e:
         raise FunctionsParserError(f"Expected key {e} for return type.")
 
-def _transform_dict_to_model(jsons: list) -> list[Function]:
+
+def _transform_dict_to_model(
+        json_data: list[dict[str, Any]]
+) -> list[Function]:
+    """Convert function definitions into Function models.
+
+    Args:
+        json_data: List of function definitions.
+
+    Returns:
+        List of parsed Function models.
+
+    Raises:
+        FunctionsParserError: If a function name is duplicated
+            or a definition is invalid.
+    """
+
     functions = []
     names = set()
-    for item in jsons:
+    for item in json_data:
         function = _parse_function(item)
         if function.name in names:
             raise FunctionsParserError(
@@ -43,7 +80,22 @@ def _transform_dict_to_model(jsons: list) -> list[Function]:
         functions.append(function)
     return functions
 
-def read_functions_file(file_path):
+
+def read_functions_file(file_path: str) -> list[Function]:
+    """Read and parse function definitions from a JSON file.
+
+    Args:
+        file_path: Path to the JSON file.
+
+    Returns:
+        List of parsed Function models.
+
+    Raises:
+        FileError: If the file cannot be accessed.
+        FunctionsParserError: If the JSON or function definitions
+            are invalid.
+    """
+
     try:
         with open(file_path) as f:
             jsons = load(f, object_pairs_hook=check_duplicates)

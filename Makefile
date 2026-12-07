@@ -7,10 +7,7 @@ run:
 	@uv run python -m src --functions_definition data/input/functions_definition.json
 
 debug:
-	uv run python3 -m pdb src
-
-test:
-	uv run pytest
+	uv run python -m pdb -m src
 
 clean:
 	find . -type d -name __pycache__ -exec rm -rf {} +
@@ -18,7 +15,7 @@ clean:
 
 lint:
 	flake8 src
-	mypy src
+	mypy src --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
 lint-strict:
 	flake8 src
