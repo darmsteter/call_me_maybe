@@ -1,10 +1,10 @@
 [
   {
-    "name": "fn_add_numbers",
+    "name": "fn_test",
     "description": "Add two numbers together and return their sum.",
     "parameters": {
       "a": {
-        "type": "number"
+        "type": "string"
       },
       "b": {
         "type": "number"
