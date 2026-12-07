@@ -25,16 +25,15 @@ def _format_function_definitions(functions: list[Function]) -> str:
     lines = ["Available functions:", ""]
 
     for function in functions:
-        lines.append(f"Function: {function.name}\n")
-        lines.append(f"Description: {function.description}\n")
-        lines.append("Parameters:\n")
-
+        lines.append(f"Function: {function.name}")
+        lines.append(f"Description: {function.description}")
+        lines.append("Parameters:")
         for parameter in function.parameters:
-            lines.append(f"- {parameter.name} ({parameter.type})\n")
+            lines.append(f"- {parameter.name} ({parameter.type})")
+        lines.append(f"Returns: {function.return_type}")
+        lines.append("")
 
-        lines.append(f"Returns: {function.return_type}\n\n")
-
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n"
 
 
 def _build_prompt(function_definitions: str, user_request: Prompt) -> str:

@@ -460,11 +460,15 @@ class FunctionCallParser:
             if char == 'u':
                 self.state = ParserState.IN_UNICODE
                 self.unicode_digits_remaining = 4
-            elif char in '"\\/bfnrt':
+            elif char in '"\\/nrt':
                 self.state = ParserState.IN_STRING
-            else:
+            elif char in "\n\r":
                 self._invalidate()
                 return True
+            else:
+                self.value_buffer += '\\'
+                self.generated_text += '\\'
+                self.state = ParserState.IN_STRING
         elif not self.value_buffer and char in " \t":
             return False
         elif self.state == ParserState.IN_UNICODE:
