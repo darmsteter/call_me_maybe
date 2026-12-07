@@ -28,6 +28,9 @@ def _build_prompt(function_definitions, user_request):
         f"User request:\n{user_request.prompt}\n\n"
         "Select the most appropriate function and extract its arguments.\n"
         "Return the function name and its arguments in JSON format.\n"
+        "Copy string values exactly from the request. For regex "
+        "parameters use Python regex syntax, e.g. \\d+ for digits, "
+        "[abc] for a set of characters.\n"
         "JSON:"
     )
     return message
@@ -37,6 +40,7 @@ def process_requests(model, functions, requests):
     function_definitions = _format_function_definitions(functions)
     token_strings = build_token_strings(model)
     start = time.time()
+    json_list = []
     for request in requests:
         start_each = time.time()
         prompt = _build_prompt(function_definitions, request)
@@ -49,9 +53,11 @@ def process_requests(model, functions, requests):
             print()
             continue
         data = loads(result)
+        json_list.append(data)
         print(request, result)
         end_each = time.time()
         print(f"finish {(end_each - start_each):.2f} seconds")
         print()
     end = time.time()
     print(f"Execution time: {end - start:.2f} seconds")
+    return json_list
