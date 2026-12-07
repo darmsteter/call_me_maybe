@@ -1,5 +1,4 @@
 from json import loads
-from time import perf_counter
 from typing import Any
 
 from ..constrained_decoding import (
@@ -9,6 +8,7 @@ from ..constrained_decoding import (
     generate,
 )
 from ..data_parser import Function, Prompt
+from ..output import ConsoleReporter
 
 MAX_NEW_TOKENS = 100
 
@@ -54,7 +54,8 @@ def _build_prompt(function_definitions: str, user_request: Prompt) -> str:
 def process_requests(
         model: Any,
         functions: list[Function],
-        requests: list[Prompt]
+        requests: list[Prompt],
+        reporter: ConsoleReporter,
 ) -> list[Any]:
     """Process user requests and generate function calls.
 
@@ -62,20 +63,20 @@ def process_requests(
         model: Language model used for generation.
         functions: Available function definitions.
         requests: User requests to process.
+        reporter: Reporter displaying the progress and the generation.
 
     Returns:
         List of successfully generated function calls.
     """
 
     function_definitions = _format_function_definitions(functions)
+    reporter.status("Decoding model vocabulary...")
     token_strings = build_token_strings(model)
-
-    start_time = perf_counter()
 
     results = []
 
-    for request in requests:
-        request_start = perf_counter()
+    for index, request in enumerate(requests, start=1):
+        reporter.start_request(index, request.prompt)
 
         prompt = _build_prompt(function_definitions, request)
         prompt_ids = model.encode(prompt)[0].tolist()
@@ -87,23 +88,18 @@ def process_requests(
             prompt_ids,
             parser,
             token_strings,
-            MAX_NEW_TOKENS
+            MAX_NEW_TOKENS,
+            on_text=reporter.on_text,
         )
 
         if parser.state != ParserState.COMPLETE:
-            print(request, f"failed ({parser.state.name}): {result}")
-            print()
+            reporter.finish_request(
+                None, f"(parser state: {parser.state.name})"
+            )
             continue
 
         data = loads(result)
         results.append(data)
-
-        print(request, result)
-
-        elapsed = perf_counter() - request_start
-        print(f"Finished in {elapsed:.2f} seconds")
-        print()
-    total_elapsed = perf_counter() - start_time
-    print(f"Execution time: {total_elapsed:.2f} seconds")
+        reporter.finish_request(data)
 
     return results

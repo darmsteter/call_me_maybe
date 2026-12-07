@@ -5,9 +5,11 @@ from llm_sdk import Small_LLM_Model
 from .data_parser import read_functions_file, read_requests_file
 from .enums import DefaultFiles, Flags
 from .errors import FileError, FunctionsParserError, RunningError
-from .output import output_json
+from .output import ConsoleReporter, output_json
 from .prompt import process_requests
 
+
+MODEL_NAME = "Qwen/Qwen3-0.6B"
 
 USAGE = (
     "Usage: uv run python -m src "
@@ -80,10 +82,14 @@ def main() -> None:
         functions = read_functions_file(files[Flags.FUNCTIONS_DEFINITION])
         requests = read_requests_file(files[Flags.INPUT])
 
-        model = Small_LLM_Model(model_name="Qwen/Qwen3-0.6B")
+        reporter = ConsoleReporter()
+        reporter.status(f"Loading model {MODEL_NAME}...")
+        model = Small_LLM_Model(model_name=MODEL_NAME)
 
-        results = process_requests(model, functions, requests)
+        reporter.start_run(MODEL_NAME, len(requests), len(functions))
+        results = process_requests(model, functions, requests, reporter)
         output_json(results, files[Flags.OUTPUT])
+        reporter.finish_run(files[Flags.OUTPUT])
 
     except FunctionsParserError as e:
         print(f"Function parser error: {e}")
