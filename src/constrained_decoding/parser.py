@@ -508,11 +508,12 @@ class FunctionCallParser:
             self._invalidate()
             return True
         value = float(self.value_buffer)
-        if not math.isfinite(value):
-            self._invalidate()
-            return True
+        if math.isfinite(value):
+            normalized = json.dumps(value)
+        else:
+            normalized = "1e999" if value > 0 else "-1e999"
         self.generated_text = (self.generated_text[:-len(self.value_buffer)]
-                               + json.dumps(value))
+                               + normalized)
         self._finish_parameter_value(value)
         return True
 

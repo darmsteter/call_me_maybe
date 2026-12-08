@@ -1,5 +1,5 @@
 import sys
-from json import dumps
+from .writer import to_json_text
 from time import perf_counter
 from typing import Any, TextIO
 
@@ -38,7 +38,7 @@ def _style(text: str, style: str) -> str:
 def _format_call(data: dict[str, Any]) -> str:
     """Format a function call as name(param=value, ...)."""
     arguments = ", ".join(
-        f"{name}={dumps(value, ensure_ascii=False)}"
+        f"{name}={to_json_text(value, ensure_ascii=False)}"
         for name, value in data.get("parameters", {}).items()
     )
     name = _style(str(data.get("name")), BOLD)

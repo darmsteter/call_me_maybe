@@ -1,8 +1,34 @@
 import os
+import re
 from json import dumps
 from typing import Any
 
 from ..errors import FileError
+
+_INFINITY_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|Infinity')
+
+
+def to_json_text(data: Any, **kwargs: Any) -> str:
+    """Serialize data to strictly valid JSON text.
+
+    The standard json module writes infinite floats as 'Infinity',
+    which is not valid JSON. Here they are written as 1e999 / -1e999:
+    valid JSON numbers that parse back to +/- infinity.
+
+    Args:
+        data: Data to serialize.
+        **kwargs: Extra arguments passed to json.dumps.
+
+    Returns:
+        The JSON text.
+
+    Raises:
+        TypeError: If the data cannot be serialized to JSON.
+    """
+    return _INFINITY_TOKEN.sub(
+        lambda m: "1e999" if m.group() == "Infinity" else m.group(),
+        dumps(data, **kwargs),
+    )
 
 
 def output_json(json_data: Any, output_path: str) -> None:
@@ -18,7 +44,7 @@ def output_json(json_data: Any, output_path: str) -> None:
         TypeError: If the data cannot be serialized to JSON.
         FileError: If the file cannot be written.
     """
-    output = dumps(json_data, ensure_ascii=False, indent=2)
+    output = to_json_text(json_data, ensure_ascii=False, indent=2)
     output_dir = os.path.dirname(output_path)
 
     try:
