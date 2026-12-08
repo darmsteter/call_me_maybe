@@ -332,7 +332,7 @@ class FunctionCallParser:
         Args:
             name: The name of the parameter whose value is being processed.
         """
-        self.current_parameter: str | None = name
+        self.current_parameter_name = name
         self.remaining_parameters.remove(name)
         self.value_buffer = ""
 
@@ -358,11 +358,11 @@ class FunctionCallParser:
         Args:
             value: The parsed parameter value.
         """
-        if self.current_parameter is None:
+        if self.current_parameter_name is None:
             raise ValueError("No parameter is currently being processed")
 
-        self.parameters[self.current_parameter] = value
-        self.current_parameter = None
+        self.parameters[self.current_parameter_name] = value
+        self.current_parameter_name = None
         self.value_buffer = ""
 
         if self.remaining_parameters:
@@ -530,13 +530,13 @@ class FunctionCallParser:
             True if the value is completed or the parser is invalidated,
             False if more characters can be processed.
         """
-        if self.current_parameter is None:
+        if self.current_parameter_name is None:
             raise ValueError("No parameter is currently being processed")
 
         if not self.value_buffer and char in " \n\t\r":
             return False
 
-        parameter_type = self.parameter_types[self.current_parameter]
+        parameter_type = self.parameter_types[self.current_parameter_name]
         literals = self.JSON_LITERAL_VALUES.get(parameter_type, {})
 
         candidates = [
