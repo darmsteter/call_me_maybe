@@ -1,6 +1,8 @@
 from enum import StrEnum
 from typing import Any
 
+from .errors import FunctionsParserError
+
 
 class Flags(StrEnum):
     """Command-line flags supported by the application."""
@@ -34,13 +36,14 @@ class Fields(StrEnum):
 
     @classmethod
     def validate_function(cls, function: dict[str, Any]) -> None:
-        """Validate that a function definition contains exactly the allowed fields.
+        """Check that a function definition has exactly the allowed fields.
 
         Args:
             function: Function definition to validate.
 
         Raises:
-            KeyError: If the definition contains unexpected or missing fields.
+            FunctionsParserError: If the definition contains unexpected
+                or missing fields.
         """
         allowed_fields = {field for field in cls}
         actual_fields = set(function.keys())
@@ -49,7 +52,13 @@ class Fields(StrEnum):
         missing_fields = allowed_fields - actual_fields
 
         if extra_fields:
-            raise KeyError(f"Unexpected fields: {extra_fields}")
+            raise FunctionsParserError(
+                "Unexpected fields in function definition: "
+                + ", ".join(sorted(extra_fields))
+            )
 
         if missing_fields:
-            raise KeyError(f"Missing fields: {missing_fields}")
+            raise FunctionsParserError(
+                "Missing fields in function definition: "
+                + ", ".join(sorted(field.value for field in missing_fields))
+            )

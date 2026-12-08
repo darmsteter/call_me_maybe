@@ -4,7 +4,13 @@ from llm_sdk import Small_LLM_Model
 
 from .data_parser import read_functions_file, read_requests_file
 from .enums import DefaultFiles, Flags
-from .errors import FileError, FunctionsParserError, RunningError
+from .errors import (
+    FileError,
+    FunctionsParserError,
+    ModelError,
+    RequestParserError,
+    RunningError,
+)
 from .file_access import check_files_access
 from .output import ConsoleReporter, output_json
 from .prompt import process_requests
@@ -88,7 +94,12 @@ def main() -> None:
 
         reporter = ConsoleReporter()
         reporter.status(f"Loading model {MODEL_NAME}...")
-        model = Small_LLM_Model(model_name=MODEL_NAME)
+        try:
+            model = Small_LLM_Model(model_name=MODEL_NAME)
+        except Exception as e:
+            raise ModelError(
+                f"Failed to load model {MODEL_NAME}: {e}"
+            ) from e
 
         reporter.start_run(MODEL_NAME, len(requests), len(functions))
         results = process_requests(model, functions, requests, reporter)
@@ -97,9 +108,15 @@ def main() -> None:
 
     except FunctionsParserError as e:
         print(f"Function parser error: {e}")
+    except RequestParserError as e:
+        print(f"Request parser error: {e}")
     except FileError as e:
         print(f"File error: {e}")
     except RunningError as e:
         print(f"{e}\n{USAGE}")
+    except ModelError as e:
+        print(f"Model error: {e}")
+    except KeyboardInterrupt:
+        print("\nInterrupted by user.")
     except Exception as e:
-        print(e)
+        print(f"Something went wrong: {e}")

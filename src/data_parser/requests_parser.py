@@ -1,7 +1,9 @@
 from json import JSONDecodeError, load
 from typing import Any
 
-from ..errors import FileError, RequestParserError
+from pydantic import ValidationError
+
+from ..errors import FileError, RequestParserError, format_validation_error
 from .models import Prompt
 from .utils import check_duplicates
 
@@ -16,19 +18,36 @@ def _transform_dict_to_model(json_data: list[dict[str, Any]]) -> list[Prompt]:
         List of parsed Prompt models.
 
     Raises:
-        RequestParserError: If a request has an invalid structure
+        RequestParserError: If the data is not a non-empty list,
+            a request has an invalid structure
             or contains invalid prompt data.
     """
+    if not isinstance(json_data, list):
+        raise RequestParserError(
+            "Expected a JSON array of requests, "
+            f"got {type(json_data).__name__}."
+        )
+    if not json_data:
+        raise RequestParserError("No requests found: the list is empty.")
+
     prompts = []
 
     for data in json_data:
-        if not isinstance(data, dict) or set(data) != {"prompt"}:
+        if not isinstance(data, dict):
+            raise RequestParserError(
+                f"Expected a request object, got {type(data).__name__}: "
+                f"{data!r}."
+            )
+        if set(data) != {"prompt"}:
             if not data:
                 raise RequestParserError("Expected 'prompt' key, got no keys.")
             raise RequestParserError(
                 f"Expected only 'prompt' key, got: {set(data.keys())}."
             )
-        prompt = Prompt(prompt=data["prompt"])
+        try:
+            prompt = Prompt(prompt=data["prompt"])
+        except ValidationError as e:
+            raise RequestParserError(format_validation_error(e)) from e
         prompts.append(prompt)
     return prompts
 
