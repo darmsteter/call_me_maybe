@@ -3,7 +3,7 @@ name = "call_me_maybe"
 version = "0.1.0"
 description = ""
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 dependencies = [
     "flake8",
     "llm-sdk",
