@@ -37,6 +37,18 @@ def _format_function_definitions(functions: list[Function]) -> str:
 
 
 def _build_prompt(function_definitions: str, user_request: Prompt) -> str:
+    """Build the prompt used to generate a function call.
+
+    Combines function definitions and the user's request with instructions
+    for selecting a function and extracting its arguments.
+
+    Args:
+        function_definitions: Available function definitions.
+        user_request: User request to process.
+
+    Returns:
+        A formatted prompt instructing the model to generate a JSON function call.
+    """
     return (
         "You are a function calling assistant.\n\n"
         f"{function_definitions}\n"
