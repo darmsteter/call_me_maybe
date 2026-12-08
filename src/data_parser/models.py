@@ -31,7 +31,7 @@ class Function(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=1, max_length=500)
-    parameters: list[Parameter] = Field(..., min_length=1)
+    parameters: list[Parameter] = Field(...)
     return_type: Types = Field(...)
 
     @model_validator(mode='after')

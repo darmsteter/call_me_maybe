@@ -151,14 +151,19 @@ class FunctionCallParser:
                     self.string_context = StringContext.TOP_LEVEL_KEY
                     return self.generated_text
                 elif next_key == 'name':
-                    self.generated_text = self.generated_text + ' "'
+                    self.generated_text +=  ' "'
                     self.state = ParserState.IN_STRING
                     self.string_context = StringContext.FUNCTION_NAME
                     return self.generated_text
                 elif next_key == 'parameters':
-                    self.generated_text = self.generated_text + ' {"'
+                    self.generated_text += ' {'
                     self.state = ParserState.IN_STRING
                     self.string_context = StringContext.PARAMETER_KEY
+                    if len(self.remaining_parameters) == 0:
+                        self.generated_text += '}}'
+                        self.state = ParserState.COMPLETE
+                        return self.generated_text
+                    self.generated_text += '"'
                     return self.generated_text
             if (
                     self.state == ParserState.IN_STRING
