@@ -333,7 +333,7 @@ class FunctionCallParser:
 
         parameter_type = self.parameter_types[name]
 
-        self.generated_text += '": '
+        self.generated_text += '":'
 
         if parameter_type == Types.STRING:
             self.generated_text += '"'
