@@ -1,7 +1,6 @@
 test.py
 .venv
 .idea/
-uv.lock
 todo.md
 **/__pycache__
 /tests
