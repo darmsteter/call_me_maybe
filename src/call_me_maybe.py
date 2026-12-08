@@ -5,6 +5,7 @@ from llm_sdk import Small_LLM_Model
 from .data_parser import read_functions_file, read_requests_file
 from .enums import DefaultFiles, Flags
 from .errors import FileError, FunctionsParserError, RunningError
+from .file_access import check_files_access
 from .output import ConsoleReporter, output_json
 from .prompt import process_requests
 
@@ -77,6 +78,10 @@ def main() -> None:
 
     try:
         parse_arguments(files, sys.argv[1:])
+        check_files_access(
+            files[Flags.FUNCTIONS_DEFINITION], files[Flags.INPUT],
+            files[Flags.OUTPUT],
+        )
 
         functions = read_functions_file(files[Flags.FUNCTIONS_DEFINITION])
         requests = read_requests_file(files[Flags.INPUT])
