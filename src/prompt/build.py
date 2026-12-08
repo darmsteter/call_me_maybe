@@ -1,5 +1,6 @@
 from json import loads
 from typing import Any
+from llm_sdk import Small_LLM_Model
 
 from ..constrained_decoding import (
     FunctionCallParser,
@@ -63,7 +64,7 @@ def _build_prompt(function_definitions: str, user_request: Prompt) -> str:
 
 
 def process_requests(
-        model: Any,
+        model: Small_LLM_Model,
         functions: list[Function],
         requests: list[Prompt],
         reporter: ConsoleReporter,
