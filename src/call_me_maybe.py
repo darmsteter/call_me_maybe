@@ -36,7 +36,6 @@ def parse_arguments(
         RunningError: If an argument is invalid, duplicated,
             or missing its value.
     """
-
     appeared_arguments: set[Flags] = set()
     i = 0
 

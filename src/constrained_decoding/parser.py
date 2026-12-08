@@ -48,7 +48,6 @@ class StringContext(Enum):
     PARAMETER_KEY: A parameter key inside the parameters object.
     PARAMETER_VALUE: A parameter value inside the parameters object.
     """
-
     TOP_LEVEL_KEY = auto()
     FUNCTION_NAME = auto()
     PARAMETER_KEY = auto()
@@ -63,7 +62,6 @@ class FunctionCallParser:
     definitions, and provides forced text when the next part of the
     output can be determined without model generation.
     """
-
     EXPECTED_KEYS = ("prompt", "name", "parameters")
     PARTIAL_NUMBER_PATTERN = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
     FULL_NUMBER_PATTERN = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
@@ -80,7 +78,6 @@ class FunctionCallParser:
                 to validate function names and parameters.
             request: Original user request included in the generated output.
         """
-
         # Input data
         self.function_definitions = function_definitions
         self.request = request
@@ -116,7 +113,6 @@ class FunctionCallParser:
         Returns:
             The current generated JSON text.
         """
-
         if self.state in (ParserState.COMPLETE, ParserState.INVALID):
             return self.generated_text
         for char in text:
@@ -175,7 +171,6 @@ class FunctionCallParser:
 
     def get_forced_text(self) -> str | None:
         """Return text that can be generated without model prediction."""
-
         if self.state == ParserState.START:
             return '{"'
         if self.state != ParserState.IN_STRING:
@@ -205,7 +200,6 @@ class FunctionCallParser:
             True if the text is accepted and changes the parser state,
             False otherwise.
         """
-
         probe = self._clone()
         probe.process_text(text)
         if probe.state == ParserState.INVALID:
@@ -224,7 +218,6 @@ class FunctionCallParser:
         Returns:
             True if the key is valid and registered, False otherwise.
         """
-
         if key != self.EXPECTED_KEYS[len(self.seen_keys)]:
             return False
 
@@ -248,7 +241,6 @@ class FunctionCallParser:
 
     def _invalidate(self) -> None:
         """Mark the parser as invalid and reset the generated output."""
-
         self.state = ParserState.INVALID
         self.generated_text = "{}"
 
@@ -301,7 +293,6 @@ class FunctionCallParser:
         Args:
             function: The selected function definition.
         """
-
         self.current_function = function
         self.generated_text += function.name[len(self.value_buffer):]
         self.generated_text += '", "'
@@ -336,7 +327,6 @@ class FunctionCallParser:
         Args:
             name: The name of the parameter whose value is being processed.
         """
-
         self.current_parameter: str | None = name
         self.remaining_parameters.remove(name)
         self.value_buffer = ""
@@ -387,7 +377,6 @@ class FunctionCallParser:
         Returns:
             The result returned by the selected parsing handler.
         """
-
         if (
                 self.state == ParserState.IN_STRING
                 and self.string_context == StringContext.PARAMETER_KEY
@@ -415,7 +404,6 @@ class FunctionCallParser:
             True if a parameter is selected or the parser is invalidated,
             False if more characters can be processed.
         """
-
         if not self.value_buffer and char in ' \n\t\r,"':
             return False
         if char == '"':
@@ -455,7 +443,6 @@ class FunctionCallParser:
             True if the parameter value is completed or the parser
             is invalidated, False if string parsing continues.
         """
-
         if self.state == ParserState.IN_ESCAPE:
             if char == 'u':
                 self.state = ParserState.IN_UNICODE
@@ -506,7 +493,6 @@ class FunctionCallParser:
             True if the number is completed or the parser is invalidated,
             False if number parsing continues.
         """
-
         if self.PARTIAL_NUMBER_PATTERN.match(self.value_buffer + char):
             self.value_buffer += char
             self.generated_text += char
@@ -566,7 +552,6 @@ class FunctionCallParser:
 
     def _is_in_parameters(self) -> bool:
         """Check whether the parser is processing function parameters."""
-
         if self.state in (
                 ParserState.IN_NUMBER,
                 ParserState.IN_LITERAL,
@@ -580,7 +565,6 @@ class FunctionCallParser:
 
     def _clone(self) -> "FunctionCallParser":
         """Create an independent copy of the parser state."""
-
         clone = copy.copy(self)
         clone.seen_keys = set(self.seen_keys)
         clone.parameter_types = dict(self.parameter_types)
@@ -590,7 +574,6 @@ class FunctionCallParser:
 
     def _snapshot(self) -> tuple[ParserState, StringContext | None, str, str]:
         """Capture the parser state for comparison."""
-
         return (
             self.state,
             self.string_context,

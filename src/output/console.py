@@ -30,7 +30,6 @@ INDENT = "  "
 
 def _style(text: str, style: str) -> str:
     """Wrap text in ANSI color codes."""
-
     if not text:
         return text
     return f"{style}{text}{RESET}"
@@ -38,7 +37,6 @@ def _style(text: str, style: str) -> str:
 
 def _format_call(data: dict[str, Any]) -> str:
     """Format a function call as name(param=value, ...)."""
-
     arguments = ", ".join(
         f"{name}={dumps(value, ensure_ascii=False)}"
         for name, value in data.get("parameters", {}).items()
@@ -54,14 +52,12 @@ class ConsoleReporter:
     is colored by its source: forced by the parser, chosen by the model,
     or autocompleted by the parser.
     """
-
     def __init__(self, stream: TextIO = sys.stdout) -> None:
         """Initialize the reporter.
 
         Args:
             stream: Stream used for the output.
         """
-
         self.stream = stream
 
         self.total = 0
@@ -77,7 +73,6 @@ class ConsoleReporter:
         Args:
             message: Message to print.
         """
-
         self._print(_style(f"· {message}", DIM))
 
     def start_run(self, model_name: str, prompt_count: int,
@@ -89,7 +84,6 @@ class ConsoleReporter:
             prompt_count: Number of requests to process.
             function_count: Number of available functions.
         """
-
         self.total = prompt_count
         self.run_start = perf_counter()
         title = _style("call_me_maybe", BOLD + CYAN)
@@ -111,7 +105,6 @@ class ConsoleReporter:
             index: 1-based index of the request.
             prompt: Text of the user request.
         """
-
         self.request_start = perf_counter()
 
         ratio = index / self.total if self.total else 1.0
@@ -133,7 +126,6 @@ class ConsoleReporter:
             text: Newly generated text.
             source: Who produced the text.
         """
-
         self._write(_style(text, SOURCE_STYLES[source]))
 
     def finish_request(self, data: dict[str, Any] | None,
@@ -144,7 +136,6 @@ class ConsoleReporter:
             data: Parsed function call, or None if generation failed.
             failure_reason: Description of the failure, if any.
         """
-
         elapsed = perf_counter() - self.request_start
         self._print()
 
@@ -167,7 +158,6 @@ class ConsoleReporter:
         Args:
             output_path: Path of the written result file.
         """
-
         elapsed = perf_counter() - self.run_start
         self._print(_style("─" * 48, DIM))
         succeeded = _style(f"✓ {self.succeeded} succeeded", GREEN)
@@ -178,11 +168,9 @@ class ConsoleReporter:
 
     def _write(self, text: str) -> None:
         """Write text without a newline and flush the stream."""
-
         self.stream.write(text)
         self.stream.flush()
 
     def _print(self, text: str = "") -> None:
         """Print a line and flush the stream."""
-
         self._write(text + "\n")

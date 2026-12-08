@@ -16,7 +16,6 @@ class TextSource(Enum):
     AUTO: Text completed by the parser after the model's choice
         made the continuation unambiguous.
     """
-
     FORCED = auto()
     LLM = auto()
     AUTO = auto()
@@ -41,7 +40,6 @@ def _report_new_text(callback: TextCallback | None, before: str, after: str,
         token_text: Text of the token chosen by the model, or None
             if the step consisted of forced text only.
     """
-
     if callback is None:
         return
     new_text = after[len(before):]
@@ -50,8 +48,6 @@ def _report_new_text(callback: TextCallback | None, before: str, after: str,
         callback(new_text, TextSource.FORCED)
         return
 
-    # Characters matching the model's token are the model's choice,
-    # the rest was completed by the parser.
     matched = len(commonprefix([new_text, token_text.lstrip()]))
     callback(new_text[:matched], TextSource.LLM)
     callback(new_text[matched:], TextSource.AUTO)
@@ -69,7 +65,6 @@ def _consume_forced_text(parser: FunctionCallParser) -> bool:
     Returns:
         True if any text was added, False otherwise.
     """
-
     text_added = False
     forced_text = parser.get_forced_text()
     while forced_text is not None and parser.accepts(forced_text):
@@ -104,7 +99,6 @@ def generate(model: Small_LLM_Model, prompt_ids: list[int],
         The generated JSON text, which may be incomplete if
         generation stops before reaching the COMPLETE state.
     """
-
     input_ids = list(prompt_ids)
 
     for _ in range(max_new_tokens):

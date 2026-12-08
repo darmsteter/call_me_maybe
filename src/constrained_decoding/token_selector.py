@@ -48,7 +48,6 @@ def pick_token(parser: FunctionCallParser, logits: list[float],
         The ID of the highest-ranked allowed token, or None
         if no valid token is found.
     """
-
     top_candidates = heapq.nlargest(
         INITIAL_CANDIDATES_COUNT,
         range(len(logits)), key=lambda candidate_id: logits[candidate_id]

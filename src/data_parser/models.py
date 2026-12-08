@@ -50,5 +50,4 @@ class Function(BaseModel):
 
 class Prompt(BaseModel):
     """Represent a user request passed to the function calling model."""
-
     prompt: str = Field(..., min_length=1, max_length=5000)

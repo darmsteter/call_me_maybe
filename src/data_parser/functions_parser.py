@@ -21,7 +21,6 @@ def _parse_function(data: dict[str, Any]) -> Function:
     Raises:
         FunctionsParserError: If the function definition is invalid.
     """
-
     Fields.validate_function(data)
 
     parameters = data["parameters"]
@@ -68,7 +67,6 @@ def _transform_dict_to_model(
         FunctionsParserError: If a function name is duplicated
             or a definition is invalid.
     """
-
     functions = []
     names = set()
     for item in json_data:
@@ -95,7 +93,6 @@ def read_functions_file(file_path: str) -> list[Function]:
         FunctionsParserError: If the JSON or function definitions
             are invalid.
     """
-
     try:
         with open(file_path) as f:
             jsons = load(f, object_pairs_hook=check_duplicates)

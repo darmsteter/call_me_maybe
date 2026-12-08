@@ -67,7 +67,6 @@ def process_requests(
     Returns:
         List of successfully generated function calls.
     """
-
     function_definitions = _format_function_definitions(functions)
     reporter.status("Decoding model vocabulary...")
     token_strings = build_token_strings(model)

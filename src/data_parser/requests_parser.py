@@ -19,7 +19,6 @@ def _transform_dict_to_model(json_data: list[dict[str, Any]]) -> list[Prompt]:
         RequestParserError: If a request has an invalid structure
             or contains invalid prompt data.
     """
-
     prompts = []
 
     for data in json_data:
@@ -47,7 +46,6 @@ def read_requests_file(file_path: str) -> list[Prompt]:
         FileError: If the file cannot be accessed.
         RequestParserError: If the JSON or request data is invalid.
     """
-
     try:
         with open(file_path) as f:
             jsons = load(f, object_pairs_hook=check_duplicates)
