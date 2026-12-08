@@ -93,7 +93,7 @@ def main() -> None:
         requests = read_requests_file(files[Flags.INPUT])
 
         reporter = ConsoleReporter()
-        reporter.status(f"Loading model {MODEL_NAME}...")
+        status(f"Loading model {MODEL_NAME}...")
         try:
             model = Small_LLM_Model(model_name=MODEL_NAME)
         except Exception as e:

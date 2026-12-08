@@ -1,9 +1,10 @@
-import copy
 import json
 import math
 import re
 from enum import Enum, auto
-from typing import Any
+from typing import Any, ClassVar
+
+from pydantic import BaseModel, Field
 
 from ..data_parser import Function
 from ..enums import Types
@@ -54,52 +55,66 @@ class StringContext(Enum):
     PARAMETER_VALUE = auto()
 
 
-class FunctionCallParser:
+class FunctionCallParser(BaseModel):
     """Parse and validate a function call during constrained generation.
 
     The parser tracks the generated JSON text and its parsing state,
     validates keys and parameter values against the available function
     definitions, and provides forced text when the next part of the
     output can be determined without model generation.
+
+    Attributes:
+        function_definitions: Available function definitions used
+            to validate function names and parameters.
+        request: Original user request included in the generated output.
+        generated_text: JSON text generated so far.
+        value_buffer: Characters of the value currently being parsed.
+        state: Current parser state.
+        string_context: Kind of string currently being parsed.
+        unicode_digits_remaining: Hex digits left in a \\u escape.
+        current_function: Function selected by the model, if any.
+        seen_keys: Top-level keys already generated.
+        parameter_types: Types of the selected function's parameters.
+        remaining_parameters: Parameters not generated yet.
+        current_parameter_name: Parameter whose value is being parsed.
+        parameters: Parsed parameter values.
     """
-    EXPECTED_KEYS = ("prompt", "name", "parameters")
-    PARTIAL_NUMBER_PATTERN = re.compile(r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$")
-    FULL_NUMBER_PATTERN = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
-    JSON_LITERAL_VALUES: dict[Types, dict[str, Any]] = {
+    EXPECTED_KEYS: ClassVar[tuple[str, ...]] = (
+        "prompt", "name", "parameters"
+    )
+    PARTIAL_NUMBER_PATTERN: ClassVar[re.Pattern[str]] = re.compile(
+        r"^-?\d*(\.\d*)?([eE][+-]?\d*)?$"
+    )
+    FULL_NUMBER_PATTERN: ClassVar[re.Pattern[str]] = re.compile(
+        r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$"
+    )
+    JSON_LITERAL_VALUES: ClassVar[dict[Types, dict[str, Any]]] = {
         Types.BOOLEAN: {"true": True, "false": False},
         Types.NONE: {"null": None},
     }
 
-    def __init__(self, function_definitions: list[Function], request: str):
-        """Initialize the parser with available functions and a user request.
+    # Input data
+    function_definitions: list[Function] = Field(..., min_length=1)
+    request: str
 
-        Args:
-            function_definitions: Available function definitions used
-                to validate function names and parameters.
-            request: Original user request included in the generated output.
-        """
-        # Input data
-        self.function_definitions = function_definitions
-        self.request = request
+    # Generated content
+    generated_text: str = ""
+    value_buffer: str = ""
 
-        # Generated content
-        self.generated_text = ""
-        self.value_buffer = ""
+    # Parser state
+    state: ParserState = ParserState.START
+    string_context: StringContext | None = None
+    unicode_digits_remaining: int = 0
 
-        # Parser state
-        self.state = ParserState.START
-        self.string_context: StringContext | None = None
-        self.unicode_digits_remaining = 0
+    # Function selection
+    current_function: Function | None = None
 
-        # Function selection
-        self.current_function: Function | None = None
-
-        # Parameter tracking
-        self.seen_keys: set[str] = set()
-        self.parameter_types: dict[str, Types] = dict()
-        self.remaining_parameters: list[str] = []
-        self.current_parameter_name = None
-        self.parameters: dict[str, Any] = {}
+    # Parameter tracking
+    seen_keys: set[str] = Field(default_factory=set)
+    parameter_types: dict[str, Types] = Field(default_factory=dict)
+    remaining_parameters: list[str] = Field(default_factory=list)
+    current_parameter_name: str | None = None
+    parameters: dict[str, Any] = Field(default_factory=dict)
 
     def process_text(self, text: str) -> str:
         """Process generated text and update the parser state.
@@ -151,7 +166,7 @@ class FunctionCallParser:
                     self.string_context = StringContext.TOP_LEVEL_KEY
                     return self.generated_text
                 elif next_key == 'name':
-                    self.generated_text +=  ' "'
+                    self.generated_text += ' "'
                     self.state = ParserState.IN_STRING
                     self.string_context = StringContext.FUNCTION_NAME
                     return self.generated_text
@@ -571,7 +586,7 @@ class FunctionCallParser:
 
     def _clone(self) -> "FunctionCallParser":
         """Create an independent copy of the parser state."""
-        clone = copy.copy(self)
+        clone = self.model_copy()
         clone.seen_keys = set(self.seen_keys)
         clone.parameter_types = dict(self.parameter_types)
         clone.remaining_parameters = list(self.remaining_parameters)

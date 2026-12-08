@@ -42,17 +42,21 @@ def check_writable(file_path: str) -> None:
         raise FileError(f"No permission to write file: '{file_path}'.")
 
 
-def check_files_access(functions_definition: str, input: str, output_file: str) -> None:
+def check_files_access(
+        functions_definition: str,
+        input_file: str,
+        output_file: str,
+) -> None:
     """Check that all input files are readable and the output is writable.
 
     Args:
         functions_definition: Paths to file that will be read.
-        input: Paths to file that will be read.
+        input_file: Paths to file that will be read.
         output_file: Path to the file that will be written.
 
     Raises:
         FileError: If any file cannot be accessed as required.
     """
     check_readable(functions_definition)
-    check_readable(input)
+    check_readable(input_file)
     check_writable(output_file)

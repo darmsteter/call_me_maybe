@@ -48,7 +48,8 @@ def _build_prompt(function_definitions: str, user_request: Prompt) -> str:
         user_request: User request to process.
 
     Returns:
-        A formatted prompt instructing the model to generate a JSON function call.
+        A formatted prompt instructing the model to generate
+        a JSON function call.
     """
     return (
         "You are a function calling assistant.\n\n"
@@ -92,7 +93,9 @@ def process_requests(
         prompt = _build_prompt(function_definitions, request)
         prompt_ids = model.encode(prompt)[0].tolist()
 
-        parser = FunctionCallParser(functions, request.prompt)
+        parser = FunctionCallParser(
+            function_definitions=functions, request=request.prompt
+        )
 
         result = generate(
             model,
