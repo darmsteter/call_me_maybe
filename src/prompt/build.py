@@ -9,7 +9,7 @@ from ..constrained_decoding import (
     generate,
 )
 from ..data_parser import Function, Prompt
-from ..output import ConsoleReporter
+from ..output import ConsoleReporter, status, on_text
 
 MAX_NEW_TOKENS = 100
 
@@ -82,7 +82,7 @@ def process_requests(
         List of successfully generated function calls.
     """
     function_definitions = _format_function_definitions(functions)
-    reporter.status("Decoding model vocabulary...")
+    status("Decoding model vocabulary...")
     token_strings = build_token_strings(model)
 
     results = []
@@ -103,13 +103,12 @@ def process_requests(
             parser,
             token_strings,
             MAX_NEW_TOKENS,
-            on_text=reporter.on_text,
+            on_text=on_text,
         )
 
         if parser.state != ParserState.COMPLETE:
-            reporter.finish_request(
-                None, f"(parser state: {parser.state.name})"
-            )
+            reporter.finish_request(None, f"(parser state: {parser.state.name})")
+            results.append({"prompt": request.prompt, "name": None, "parameters": {}})
             continue
 
         data = loads(result)

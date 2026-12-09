@@ -43,6 +43,16 @@ def status(message: str) -> None:
     print(_style(f"· {message}", DIM), flush=True)
 
 
+def on_text(text: str, source: TextSource) -> None:
+    """Print new generated text, colored by its source.
+
+    Args:
+        text: Newly generated text.
+        source: Who produced the text.
+    """
+    print(_style(text, SOURCE_STYLES[source]), end="", flush=True)
+
+
 class ConsoleReporter(BaseModel):
     """Display the progress and the generation process in the terminal.
 
@@ -97,15 +107,6 @@ class ConsoleReporter(BaseModel):
         counter = f"[{index:>{len(str(self.total))}}/{self.total}]"
         print(f"{counter} {bar} {ratio:>4.0%}  {_style(prompt, BOLD)}")
         print(INDENT, end="", flush=True)
-
-    def on_text(self, text: str, source: TextSource) -> None:
-        """Print new generated text, colored by its source.
-
-        Args:
-            text: Newly generated text.
-            source: Who produced the text.
-        """
-        print(_style(text, SOURCE_STYLES[source]), end="", flush=True)
 
     def finish_request(self, data: dict[str, Any] | None,
                        failure_reason: str | None = None) -> None:

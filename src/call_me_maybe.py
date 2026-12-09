@@ -12,7 +12,7 @@ from .errors import (
     RunningError,
 )
 from .file_access import check_files_access
-from .output import ConsoleReporter, output_json
+from .output import ConsoleReporter, output_json, status
 from .prompt import process_requests
 
 
@@ -118,5 +118,5 @@ def main() -> None:
         print(f"Model error: {e}")
     except KeyboardInterrupt:
         print("\nInterrupted by user.")
-    except Exception as e:
-        print(f"Something went wrong: {e}")
+    # except Exception as e:
+    #     print(f"Something went wrong: {e}")

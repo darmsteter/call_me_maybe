@@ -1,7 +1,9 @@
-from .console import ConsoleReporter
+from .console import ConsoleReporter, status, on_text
 from .writer import output_json
 
 __all__ = [
     'ConsoleReporter',
-    'output_json'
+    'output_json',
+    'status',
+    'on_text'
 ]
